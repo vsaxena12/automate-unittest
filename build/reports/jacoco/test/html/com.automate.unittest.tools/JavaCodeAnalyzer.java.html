@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JavaCodeAnalyzer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">unittest</a> &gt; <a href="index.source.html" class="el_package">com.automate.unittest.tools</a> &gt; <span class="el_source">JavaCodeAnalyzer.java</span></div><h1>JavaCodeAnalyzer.java</h1><pre class="source lang-java linenums">package com.automate.unittest.tools;
+
+import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.StaticJavaParser;
+import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
+import com.github.javaparser.symbolsolver.JavaSymbolSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.JavaParserTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+/**
+ * Small helper to scan the codebase and print
+ * classes, methods, and field types (dependencies).
+ */
+<span class="nc" id="L23">public class JavaCodeAnalyzer {</span>
+
+    public static void main(String[] args) throws IOException {
+        // Root of your main source code
+<span class="nc" id="L27">        Path srcRoot = Paths.get(&quot;src/main/java&quot;);</span>
+
+        // --- Configure JavaParser + Symbol Solver ---
+<span class="nc" id="L30">        CombinedTypeSolver typeSolver = new CombinedTypeSolver();</span>
+<span class="nc" id="L31">        typeSolver.add(new ReflectionTypeSolver());      // JDK classes</span>
+<span class="nc" id="L32">        typeSolver.add(new JavaParserTypeSolver(srcRoot.toFile())); // your project classes</span>
+
+<span class="nc" id="L34">        ParserConfiguration config = new ParserConfiguration()</span>
+<span class="nc" id="L35">                .setSymbolResolver(new JavaSymbolSolver(typeSolver));</span>
+
+<span class="nc" id="L37">        StaticJavaParser.setConfiguration(config);</span>
+
+        // Walk all .java files under src/main/java
+<span class="nc" id="L40">        Files.walk(srcRoot)</span>
+<span class="nc" id="L41">                .filter(p -&gt; p.toString().endsWith(&quot;.java&quot;))</span>
+<span class="nc" id="L42">                .forEach(JavaCodeAnalyzer::analyzeFile);</span>
+<span class="nc" id="L43">    }</span>
+
+    private static void analyzeFile(Path path) {
+        try {
+<span class="nc" id="L47">            CompilationUnit cu = StaticJavaParser.parse(path);</span>
+
+<span class="nc" id="L49">            cu.findAll(ClassOrInterfaceDeclaration.class).forEach(clazz -&gt; {</span>
+<span class="nc" id="L50">                String fqcn = getFullyQualifiedName(clazz);</span>
+<span class="nc" id="L51">                System.out.println(&quot;==================================================&quot;);</span>
+<span class="nc" id="L52">                System.out.println(&quot;Class: &quot; + fqcn);</span>
+
+                // Fields (dependencies: what this class holds)
+<span class="nc bnc" id="L55" title="All 2 branches missed.">                for (FieldDeclaration field : clazz.getFields()) {</span>
+<span class="nc" id="L56">                    String fieldType = field.getElementType().asString();</span>
+<span class="nc" id="L57">                    String fieldNames = field.getVariables().toString();</span>
+<span class="nc" id="L58">                    System.out.println(&quot;  Field: &quot; + fieldType + &quot; &quot; + fieldNames);</span>
+<span class="nc" id="L59">                }</span>
+
+                // Methods (signatures)
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                for (MethodDeclaration method : clazz.getMethods()) {</span>
+<span class="nc" id="L63">                    System.out.println(&quot;  Method: &quot; + method.getDeclarationAsString(false, false, false));</span>
+<span class="nc" id="L64">                }</span>
+
+<span class="nc" id="L66">                System.out.println();</span>
+<span class="nc" id="L67">            });</span>
+
+<span class="nc" id="L69">        } catch (Exception e) {</span>
+<span class="nc" id="L70">            System.err.println(&quot;Failed to parse: &quot; + path + &quot; -&gt; &quot; + e.getMessage());</span>
+<span class="nc" id="L71">        }</span>
+<span class="nc" id="L72">    }</span>
+
+    private static String getFullyQualifiedName(ClassOrInterfaceDeclaration clazz) {
+<span class="nc" id="L75">        return clazz.getFullyQualifiedName().orElse(clazz.getNameAsString());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

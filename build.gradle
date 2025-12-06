@@ -1,0 +1,125 @@
+import java.io.ByteArrayOutputStream
+
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.5.7'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
+	id 'info.solidsoft.pitest' version '1.15.0'
+}
+
+group = 'com.automate'
+version = '0.0.1-SNAPSHOT'
+description = 'Demo project for Spring Boot'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.5.0'
+
+	runtimeOnly 'com.h2database:h2'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	implementation 'com.github.javaparser:javaparser-symbol-solver-core:3.25.4'
+
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	finalizedBy 'jacocoTestReport'
+}
+
+tasks.register('analyzeJavaCode', JavaExec) {
+	group = 'verification'
+	description = 'Analyze Java source with JavaParser'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'com.automate.unittest.tools.JavaCodeAnalyzer'
+}
+
+jacocoTestReport {
+	dependsOn test
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+jacocoTestCoverageVerification {
+	dependsOn jacocoTestReport
+	violationRules {
+		rule {
+			limit {
+				minimum = 0.70 // 70% project-wide, adjust later
+			}
+		}
+	}
+}
+
+tasks.named('check') {
+	dependsOn 'jacocoTestCoverageVerification'
+}
+
+pitest {
+	junit5PluginVersion = '1.2.1'
+	targetClasses = ['com.automate.unittest.*'] // adjust to your packages
+	targetTests = ['com.automate.unittest.*']
+	pitestVersion = '1.15.6'
+	threads = 4
+	mutationThreshold = 60  // % minimum, adjust over time
+}
+
+/**
+ * AI-based test generation task.
+ * Runs test + JaCoCo, finds low coverage classes with tools/find_target.sh,
+ * then calls tools/generate_test.py via Ollama.
+ */
+tasks.register("generateAiTests") {
+	group = "verification"
+	description = "Generate AI-based unit tests for low-coverage classes"
+
+	dependsOn "test", "jacocoTestReport"
+
+	doLast {
+		// 1. Call the shell script to find low-coverage targets
+		def stdout = new ByteArrayOutputStream()
+		exec {
+			commandLine "bash", "tools/find_target.sh",
+					"build/reports/jacoco/test/jacocoTestReport.xml", "0.70"
+			standardOutput = stdout
+			errorOutput = System.err
+			ignoreExitValue = true // handle empty output / no matches
+		}
+
+		def output = stdout.toString().trim()
+		if (!output) {
+			println "[INFO] No classes below threshold. Nothing to generate."
+			return
+		}
+
+		def classes = output.split("\\r?\\n")
+		println "[INFO] Low coverage classes (${classes.size()}):"
+		classes.each { println " - ${it}" }
+
+		// 2. For each class, call generate_test.py
+		classes.each { fqcn ->
+			println "[INFO] Generating test for ${fqcn}"
+			exec {
+				environment "USE_OLLAMA", "1"
+				environment "MODEL_NAME", "qwen2.5-coder:7b"
+				commandLine "python3", "tools/generate_test.py", fqcn
+			}
+		}
+	}
+}
