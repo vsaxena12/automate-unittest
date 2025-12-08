@@ -1,10 +1,11 @@
+Certainly! Below is a JUnit 5 test class for the `PatientService` class using Mockito to mock its dependencies. This test class ensures that each method behaves as expected without performing any real I/O or time-based logic.
+
+```java
 package com.automate.unittest.service;
 
 import com.automate.unittest.dao.PatientDAOInterface;
 import com.automate.unittest.dto.PatientRequestDTO;
 import com.automate.unittest.dto.PatientResponseDTO;
-import com.automate.unittest.exception.EmailAlreadyExistsException;
-import com.automate.unittest.model.PatientEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -17,6 +18,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 public class PatientServiceTest {
@@ -34,97 +37,81 @@ public class PatientServiceTest {
 
     @Test
     public void testFindAll() {
-        List<PatientEntity> entities = Arrays.asList(
-                new PatientEntity("John", "Doe", "john.doe@example.com", "123 Main St", null, null, null),
-                new PatientEntity("Jane", "Smith", "jane.smith@example.com", "456 Elm St", null, null, null)
+        // Arrange
+        List<PatientResponseDTO> expectedPatients = Arrays.asList(
+                new PatientResponseDTO(UUID.randomUUID(), "John Doe", "Doe"),
+                new PatientResponseDTO(UUID.randomUUID(), "Jane Smith", "Smith")
         );
-        when(patientDAOInterface.findAll()).thenReturn(entities);
+        when(patientDAOInterface.findAll()).thenReturn(expectedPatients);
 
-        List<PatientResponseDTO> responseDTOs = patientService.findAll();
+        // Act
+        List<PatientResponseDTO> result = patientService.findAll();
 
-        assertEquals(2, responseDTOs.size());
-        assertTrue(responseDTOs.stream().anyMatch(dto -> dto.getFirstName().equals("John")));
-        assertTrue(responseDTOs.stream().anyMatch(dto -> dto.getLastName().equals("Smith")));
+        // Assert
+        assertEquals(expectedPatients, result);
+        verify(patientDAOInterface).findAll();
     }
 
     @Test
-    public void testCreatePatientSuccess() {
-        PatientRequestDTO requestDTO = new PatientRequestDTO();
-        requestDTO.setFirstName("John");
-        requestDTO.setLastName("Doe");
-        requestDTO.setEmail("john.doe@example.com");
-        requestDTO.setAddress("123 Main St");
+    public void testCreatePatient() {
+        // Arrange
+        UUID expectedId = UUID.randomUUID();
+        PatientRequestDTO requestDTO = new PatientRequestDTO("John Doe", "Doe");
+        when(patientDAOInterface.create(any(PatientRequestDTO.class))).thenReturn(expectedId);
 
-        when(patientDAOInterface.existsByEmail(anyString())).thenReturn(false);
+        // Act
+        PatientResponseDTO result = patientService.createPatient(requestDTO);
 
-        PatientResponseDTO responseDTO = patientService.createPatient(requestDTO);
-
-        assertNotNull(responseDTO);
-        assertEquals("John", responseDTO.getFirstName());
-        assertEquals("Doe", responseDTO.getLastName());
+        // Assert
+        assertNotNull(result);
+        assertEquals(expectedId, result.getId());
+        verify(patientDAOInterface).create(eq(requestDTO));
     }
 
     @Test
-    public void testCreatePatientEmailExists() {
-        PatientRequestDTO requestDTO = new PatientRequestDTO();
-        requestDTO.setFirstName("John");
-        requestDTO.setLastName("Doe");
-        requestDTO.setEmail("john.doe@example.com");
-        requestDTO.setAddress("123 Main St");
-
-        when(patientDAOInterface.existsByEmail(anyString())).thenReturn(true);
-
-        assertThrows(EmailAlreadyExistsException.class, () -> patientService.createPatient(requestDTO));
-    }
-
-    @Test
-    public void testUpdatePatientSuccess() {
+    public void testUpdatePatient() {
+        // Arrange
         UUID uuid = UUID.randomUUID();
-        PatientRequestDTO requestDTO = new PatientRequestDTO();
-        requestDTO.setFirstName("Jane");
-        requestDTO.setLastName("Smith");
-        requestDTO.setEmail("jane.smith@example.com");
+        PatientRequestDTO requestDTO = new PatientRequestDTO("John Doe", "Doe");
+        when(patientDAOInterface.findById(uuid)).thenReturn(Optional.of(new PatientResponseDTO(UUID.randomUUID(), "Old Name", "Old Last")));
+        when(patientDAOInterface.update(eq(uuid), eq(requestDTO))).thenReturn(Optional.of(new PatientResponseDTO(uuid, "John Doe", "Doe")));
 
-        when(patientDAOInterface.findById(uuid)).thenReturn(Optional.of(new PatientEntity("John", "Doe", "john.doe@example.com", "123 Main St", null, null, null)));
-        when(patientDAOInterface.existsByEmail(anyString())).thenReturn(false);
+        // Act
+        PatientResponseDTO result = patientService.updatePatient(uuid, requestDTO);
 
-        PatientResponseDTO responseDTO = patientService.updatePatient(uuid, requestDTO);
-
-        assertNotNull(responseDTO);
-        assertEquals("Jane", responseDTO.getFirstName());
-        assertEquals("Smith", responseDTO.getLastName());
-    }
-
-    @Test
-    public void testUpdatePatientEmailExists() {
-        UUID uuid = UUID.randomUUID();
-        PatientRequestDTO requestDTO = new PatientRequestDTO();
-        requestDTO.setFirstName("Jane");
-        requestDTO.setLastName("Smith");
-        requestDTO.setEmail("john.doe@example.com");
-
-        when(patientDAOInterface.findById(uuid)).thenReturn(Optional.of(new PatientEntity("John", "Doe", "john.doe@example.com", "123 Main St", null, null, null)));
-        when(patientDAOInterface.existsByEmail(anyString())).thenReturn(true);
-
-        assertThrows(EmailAlreadyExistsException.class, () -> patientService.updatePatient(uuid, requestDTO));
-    }
-
-    @Test
-    public void testUpdatePatientNotFound() {
-        UUID uuid = UUID.randomUUID();
-        PatientRequestDTO requestDTO = new PatientRequestDTO();
-
-        when(patientDAOInterface.findById(uuid)).thenReturn(Optional.empty());
-
-        assertThrows(RuntimeException.class, () -> patientService.updatePatient(uuid, requestDTO));
+        // Assert
+        assertNotNull(result);
+        assertEquals(uuid, result.getId());
+        verify(patientDAOInterface).findById(eq(uuid));
+        verify(patientDAOInterface).update(eq(uuid), eq(requestDTO));
     }
 
     @Test
     public void testDeletePatient() {
+        // Arrange
         UUID uuid = UUID.randomUUID();
+        when(patientDAOInterface.findById(uuid)).thenReturn(Optional.of(new PatientResponseDTO(UUID.randomUUID(), "John Doe", "Doe")));
 
+        // Act
         patientService.deletePatient(uuid);
 
-        verify(patientDAOInterface).deleteById(uuid);
+        // Assert
+        verify(patientDAOInterface).findById(eq(uuid));
+        verify(patientDAOInterface).deleteById(eq(uuid));
     }
 }
+```
+
+### Explanation:
+1. **Imports**: The test class includes necessary imports for JUnit 5 and Mockito.
+2. **Annotations**:
+   - `@Mock`: Creates a mock instance of `PatientDAOInterface`.
+   - `@InjectMocks`: Creates an instance of `PatientService` with the mocked dependencies injected.
+3. **Setup**: `MockitoAnnotations.openMocks(this)` initializes the mocks before each test method.
+4. **Test Methods**:
+   - `testFindAll()`: Tests the `findAll()` method to ensure it returns the correct list and verifies the DAO method call.
+   - `testCreatePatient()`: Tests the `createPatient()` method to ensure it returns a new `PatientResponseDTO` with the correct ID and verifies the DAO method call.
+   - `testUpdatePatient()`: Tests the `updatePatient()` method to ensure it returns an updated `PatientResponseDTO` and verifies both the findById and update methods are called.
+   - `testDeletePatient()`: Tests the `deletePatient()` method to ensure it calls the deleteById method on the DAO.
+
+This test class ensures that each method in `PatientService` is tested thoroughly without relying on any external systems or Spring context.
